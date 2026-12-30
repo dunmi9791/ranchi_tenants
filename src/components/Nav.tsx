@@ -39,6 +39,9 @@ export function Nav({ user }: { user?: SessionUser | null }) {
                   <Link href="/admin/meters" className="rounded-md px-2 py-1 hover:bg-slate-100">
                     Meters
                   </Link>
+                  <Link href="/admin/sites" className="rounded-md px-2 py-1 hover:bg-slate-100">
+                    Sites
+                  </Link>
                   <Link href="/admin/purchases" className="rounded-md px-2 py-1 hover:bg-slate-100">
                     Purchases
                   </Link>

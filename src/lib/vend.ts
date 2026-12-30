@@ -2,9 +2,10 @@ import type { Company, Meter, Purchase } from "@prisma/client";
 import { prisma } from "./prisma";
 import { notifyPurchaseOutcome } from "./notify";
 import { vendStsPin } from "./stronpower";
+import { fulfillTuyaPurchase, retryTuyaCredit } from "./tuya-credit";
 
 /**
- * After Paystack confirms payment: generate STS PIN via StronPower for the purchase.
+ * After Paystack confirms payment: vend STS (StronPower) or credit a Tuya meter.
  * Callers must have atomically moved the purchase to PAID first (see payments.ts / retry).
  * Company credentials stay server-side only.
  */
@@ -14,8 +15,16 @@ export async function fulfillPurchase(purchaseId: string) {
     include: { company: true, meter: { include: { company: true } } },
   });
   if (!found) throw new Error("Purchase not found");
-  if (found.status === "VENDED" && found.stsPin) {
+  if (found.status === "VENDED" && (found.stsPin || found.vendType === "TUYA")) {
     return found;
+  }
+
+  const vendType = found.vendType === "TUYA" || found.meter.vendType === "TUYA" ? "TUYA" : "STRONPOWER";
+
+  if (vendType === "TUYA") {
+    const settled = await fulfillTuyaPurchase(found);
+    void notifyPurchaseOutcome(settled.id);
+    return settled;
   }
 
   // Vend through the meter's *current* company. purchase.companyId is a snapshot from when
@@ -88,14 +97,23 @@ async function vendAndRecord(purchase: Purchase & { company: Company; meter: Met
 /**
  * Admin retry of a FAILED purchase. If the store request was already sent, a token may
  * exist on StronPower, so the admin must confirm they checked the vending records.
+ * Tuya retries never send charge_energy twice for the same Paystack reference.
  */
 export async function retryVend(purchaseId: string, { confirmedNoToken = false } = {}) {
-  const purchase = await prisma.purchase.findUnique({ where: { id: purchaseId } });
+  const purchase = await prisma.purchase.findUnique({
+    where: { id: purchaseId },
+    include: { meter: true },
+  });
   if (!purchase) return { ok: false as const, error: "Purchase not found" };
   if (purchase.status !== "FAILED") {
     return { ok: false as const, error: `Only FAILED purchases can be retried (this is ${purchase.status})` };
   }
   if (!purchase.paidAt) return { ok: false as const, error: "Purchase was never paid" };
+
+  if (purchase.vendType === "TUYA" || purchase.meter.vendType === "TUYA") {
+    return retryTuyaCredit(purchaseId, { confirmedNoCredit: confirmedNoToken });
+  }
+
   if (purchase.storeAttemptedAt && !confirmedNoToken) {
     return {
       ok: false as const,

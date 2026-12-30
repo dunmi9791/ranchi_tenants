@@ -19,6 +19,25 @@ enum PurchaseStatus {
   FAILED
 }
 
+/// How a meter is vended. Existing meters stay StronPower (STS PIN).
+enum MeterVendType {
+  STRONPOWER
+  TUYA
+}
+
+/// One Tuya recharge attempt. pending = not yet credited; credited / failed as named.
+enum TuyaCreditStatus {
+  PENDING
+  CREDITED
+  FAILED
+}
+
+/// How the server talks to a Tuya meter. LOCAL is reserved for a later LAN driver.
+enum MeterDriverKind {
+  CLOUD
+  LOCAL
+}
+
 model User {
   id                   String        @id @default(cuid())
   email                String        @unique
@@ -89,20 +108,66 @@ model Company {
   properties       Property[]
 }
 
+/// A building LAN reached later over NetBird. Distinct from Property (rental building).
+model Site {
+  id          String          @id @default(cuid())
+  name        String          @unique
+  /// IPv4 CIDR of the building LAN, e.g. 10.10.1.0/24. Must not overlap another site.
+  lanSubnet   String
+  /// NetBird routing-peer name or IP that advertises lanSubnet
+  netbirdPeer String?
+  notes       String?
+  /// Default driver for meters on this site
+  driver      MeterDriverKind @default(CLOUD)
+  meters      Meter[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+}
+
 model Meter {
-  id          String     @id @default(cuid())
-  meterNumber String     @unique
+  id          String        @id @default(cuid())
+  meterNumber String        @unique
   label       String?
   companyId   String
-  company     Company    @relation(fields: [companyId], references: [id])
+  company     Company       @relation(fields: [companyId], references: [id])
   /// The unit the meter supplies; whoever holds the unit's current lease can buy for it
   unitId      String?
-  unit        Unit?      @relation(fields: [unitId], references: [id])
+  unit        Unit?         @relation(fields: [unitId], references: [id])
+  /// Building LAN this meter sits on (Grateful / Scent of water)
+  siteId      String?
+  site        Site?         @relation(fields: [siteId], references: [id])
+  /// STRONPOWER (default) vends an STS PIN; TUYA credits the meter over Tuya Cloud
+  vendType    MeterVendType @default(STRONPOWER)
+  /// Tuya Device ID; required when vendType is TUYA. Admin maps units; names are not used to assign tenants.
+  tuyaDeviceId String?      @unique
+  /// LAN address for a future local driver; unused while driver is CLOUD
+  localIp     String?
+  /// Tuya local protocol version, e.g. 3.3 / 3.4 / 3.5
+  localProtocolVersion String?
+  /// AES-GCM ciphertext of the Tuya local_key. Never return to tenant APIs or logs.
+  localKeyEncrypted String?
+  /// Null = inherit site.driver (or CLOUD if the meter has no site)
+  driver      MeterDriverKind?
+  /// Last successful Tuya status snapshot (kWh already scaled)
+  lastBalanceKwh Float?
+  lastTotalKwh   Float?
+  lastVoltageV   Float?
+  lastCurrentA   Float?
+  lastPowerW     Float?
+  lastRelayOn    Boolean?
+  lastOnline     Boolean?
+  lastPrepaidOn  Boolean?
+  lastFault      Int?
+  lastLeakageMa  Int?
+  lastTempC      Int?
+  lastStatusAt   DateTime?
   purchases   Purchase[]
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  tuyaCredits TuyaCredit[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
 
   @@index([unitId])
+  @@index([siteId])
 }
 
 /// A building or estate. Belongs to a company, whose StronPower account vends its meters.
@@ -249,6 +314,8 @@ model Purchase {
   unitPrice         Float?
   paystackReference String         @unique
   status            PurchaseStatus @default(PENDING)
+  /// Snapshot of the meter type at purchase time so retries follow the original vend path
+  vendType          MeterVendType  @default(STRONPOWER)
   stsPin            String?
   stronPreview      String?
   stronResponse     String?
@@ -259,6 +326,37 @@ model Purchase {
   /// Set just before GenStoreVendingData is sent; a token may exist on StronPower after this
   storeAttemptedAt  DateTime?
   vendedAt          DateTime?
+  tuyaCredit        TuyaCredit?
+}
+
+/// One credit of a Tuya prepaid meter. Paystack purchases use the payment reference as the
+/// idempotency key so a recharge is sent at most once per successful payment.
+model TuyaCredit {
+  id              String           @id @default(cuid())
+  meterId         String
+  meter           Meter            @relation(fields: [meterId], references: [id])
+  purchaseId      String?          @unique
+  purchase        Purchase?        @relation(fields: [purchaseId], references: [id])
+  /// Paystack reference for a paid vend, or `manual_<id>` for an admin credit
+  idempotencyKey  String           @unique
+  kwhAmount       Float
+  /// Integer written to charge_energy (kWh × 100)
+  chargeValue     Int
+  status          TuyaCreditStatus @default(PENDING)
+  commandResponse String?
+  /// balance_energy in kWh, read before and after the recharge
+  balanceBefore   Float?
+  balanceAfter    Float?
+  errorMessage    String?
+  /// Set immediately before charge_energy is sent; a recharge may already be on the meter after this
+  attemptedAt     DateTime?
+  creditedAt      DateTime?
+  createdById     String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([meterId])
+  @@index([status])
 }
 
 /// Singleton (id = "default") app-wide settings, editable on /admin/settings

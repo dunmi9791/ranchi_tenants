@@ -164,12 +164,13 @@ export async function notifyPurchaseOutcome(purchaseId: string): Promise<void> {
       totalPaid: p.nairaAmount + p.serviceFee,
       reference: p.paystackReference,
       stsPin: p.stsPin,
+      vendKind: p.vendType === "TUYA" ? "tuya" : "sts",
       errorMessage: p.errorMessage,
       appUrl: process.env.APP_URL,
     };
     const tenant = { emails: [p.user.email], phones: p.user.phone ? [p.user.phone] : [] };
 
-    if (p.status === "VENDED" && p.stsPin) {
+    if (p.status === "VENDED" && (p.stsPin || p.vendType === "TUYA")) {
       if (s.notifyTenantOnVend) await fanOut(s, "vend_success", vendSuccessMessage(info), tenant, p.id);
       return;
     }

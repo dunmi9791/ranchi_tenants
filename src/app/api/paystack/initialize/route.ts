@@ -53,6 +53,7 @@ export async function POST(req: Request) {
         unitPrice: quote.unitPrice,
         paystackReference: reference,
         status: "PENDING",
+        vendType: meter.vendType,
       },
     });
 
