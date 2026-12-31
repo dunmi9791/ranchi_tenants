@@ -157,6 +157,30 @@ export function welcomeMessage(w: WelcomeInfo): Rendered {
   };
 }
 
+export type PasswordResetLinkInfo = {
+  brand: string;
+  name: string;
+  resetUrl: string;
+  minutes: number;
+};
+
+/** Self-service "forgot password" email / SMS with a one-time link. */
+export function passwordResetLinkMessage(s: PasswordResetLinkInfo): Rendered {
+  const lines: (string | [string, string])[] = [
+    `Hello ${s.name},`,
+    `Someone asked to reset the password for your ${s.brand} account. Open this link to choose a new password:`,
+    s.resetUrl,
+    `The link works once and expires in ${s.minutes} minutes. If you didn't ask for this, you can ignore this message.`,
+    `${s.brand}`,
+  ];
+  return {
+    subject: `${s.brand}: reset your password`,
+    text: text(lines),
+    html: html(lines),
+    sms: `${s.brand}: reset your password at ${s.resetUrl} (expires in ${s.minutes} min). Ignore if you didn't ask.`,
+  };
+}
+
 export function passwordResetMessage(w: WelcomeInfo): Rendered {
   const lines: (string | [string, string])[] = [
     `Hello ${w.tenantName},`,

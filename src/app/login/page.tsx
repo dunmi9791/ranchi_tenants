@@ -8,12 +8,15 @@ import { Nav } from "@/components/Nav";
 export default function LoginPage() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   // Error passed back by the API when the form was submitted before hydration.
   useEffect(() => {
-    const fromUrl = new URLSearchParams(window.location.search).get("error");
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = params.get("error");
     if (fromUrl) setError(fromUrl);
+    if (params.get("reset")) setNotice("Your password has been reset. Log in with your new password.");
   }, []);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -66,6 +69,12 @@ export default function LoginPage() {
               className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
             />
           </label>
+          <div className="-mt-2 text-right text-sm">
+            <Link href="/forgot-password" className="text-emerald-700 underline">
+              Forgot password?
+            </Link>
+          </div>
+          {notice && !error && <p className="text-sm text-emerald-700">{notice}</p>}
           {error && <p className="text-sm text-red-600">{error}</p>}
           <button
             type="submit"
