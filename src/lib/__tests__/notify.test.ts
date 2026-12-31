@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanPhone, normalizePhone, splitList } from "../notify/phone";
 import { buildSmsRequest, fillTemplate, smsConfigError, smsResponseError, type SmsConfig } from "../notify/sms";
-import { escapeHtml, formatPin, vendFailedAdminMessage, vendSuccessMessage, welcomeMessage, passwordResetMessage } from "../notify/templates";
+import { escapeHtml, formatPin, vendFailedAdminMessage, vendSuccessMessage, welcomeMessage, passwordResetMessage, passwordResetLinkMessage } from "../notify/templates";
 
 const base: SmsConfig = {
   smsProvider: "termii",
@@ -192,5 +192,20 @@ describe("templates", () => {
 
   it("fills only known placeholders", () => {
     expect(fillTemplate("{a}-{b}", { a: "1" })).toBe("1-{b}");
+  });
+
+  it("puts the reset link and expiry in the self-service password email and SMS", () => {
+    const m = passwordResetLinkMessage({
+      brand: "Ranchi",
+      name: "Ada",
+      resetUrl: "https://t.example.com/reset-password?token=abc",
+      minutes: 30,
+    });
+    expect(m.subject).toBe("Ranchi: reset your password");
+    for (const part of [m.text, m.html, m.sms]) {
+      expect(part).toContain("https://t.example.com/reset-password?token=abc");
+    }
+    expect(m.text).toContain("expires in 30 minutes");
+    expect(m.sms).toContain("expires in 30 min");
   });
 });

@@ -234,6 +234,10 @@ API key are never sent back to the browser — leave blank to keep the saved val
   password at first login. The admin also sees the password once, plus whether the welcome went out.
 - **Password reset:** when an admin resets a tenant's password, the new temporary password is sent the
   same way (login URL, email, temporary password). Each of these can be switched off on the settings page.
+- **Forgot password:** anyone can request a one-time link from **/forgot-password** (also linked on the
+  login page). The link expires in 30 minutes, works once, and is sent by email (and SMS if a phone
+  number is on file) whenever those channels are enabled. The same reply is shown whether or not the
+  email belongs to an account.
 - **Events:** token generated → tenant (token, meter, kWh, reference); paid but vend failed → tenant
   ("token delayed", once per purchase) and admin alert emails/phones (every failure, incl. retries).
 - **Email:** any SMTP server (host, port, STARTTLS/SSL, username, password, from address/name).
@@ -256,7 +260,7 @@ Configure webhook URL in Paystack dashboard: `{APP_URL}/api/paystack/webhook`.
 ## Project layout
 
 ```
-prisma/schema.prisma   User, Company, Property, Unit, Lease, RentCharge, RentPayment, Site, Meter, Purchase, TuyaCredit, Settings, NotificationLog
+prisma/schema.prisma   User, Applicant, Company, Property, Unit, Lease, RentCharge, RentPayment, Site, Meter, Purchase, TuyaCredit, Settings, NotificationLog, PasswordResetToken
 prisma/seed.ts
 src/lib/stronpower.ts  Cookie jar + login + vend + parsers
 src/lib/tuya.ts        Tuya Cloud signing, token cache, status, charge_energy

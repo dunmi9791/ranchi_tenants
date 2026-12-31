@@ -8,6 +8,7 @@ import {
   type PurchaseInfo,
   type Rendered,
   testMessage,
+  passwordResetLinkMessage,
   passwordResetMessage,
   welcomeMessage,
   vendFailedAdminMessage,
@@ -15,7 +16,14 @@ import {
   vendSuccessMessage,
 } from "./templates";
 
-export type NotificationEvent = "welcome" | "password_reset" | "vend_success" | "vend_failed" | "admin_vend_failed" | "test";
+export type NotificationEvent =
+  | "welcome"
+  | "password_reset"
+  | "password_reset_link"
+  | "vend_success"
+  | "vend_failed"
+  | "admin_vend_failed"
+  | "test";
 
 const brandOf = (s: Settings) => s.smtpFromName?.trim() || "Ranchi Tenants";
 
@@ -137,6 +145,33 @@ export async function notifyTenantCredentials(
     return await fanOut(s, kind, message, { emails: [tenant.email], phones: tenant.phone ? [tenant.phone] : [] });
   } catch (err) {
     console.error(`[Notify] ${kind} for ${tenant.email} failed`, err);
+    return [];
+  }
+}
+
+/**
+ * Email / SMS a self-service password-reset link. Unlike admin resets, this is not gated on
+ * notifyTenantOnPasswordReset: the user asked for the link. Never throws.
+ */
+export async function notifyPasswordResetLink(
+  user: { name: string; email: string; phone: string | null },
+  resetUrl: string,
+  minutes: number
+): Promise<DeliveryResult[]> {
+  try {
+    const s = await getSettings();
+    const message = passwordResetLinkMessage({
+      brand: brandOf(s),
+      name: user.name,
+      resetUrl,
+      minutes,
+    });
+    return await fanOut(s, "password_reset_link", message, {
+      emails: [user.email],
+      phones: user.phone ? [user.phone] : [],
+    });
+  } catch (err) {
+    console.error(`[Notify] reset link for ${user.email} failed`, err);
     return [];
   }
 }

@@ -6,7 +6,6 @@ const nextConfig: NextConfig = {
   devIndicators: {
     position: "bottom-right",
   },
-  // @ts-ignore - allowedDevOrigins is a valid experimental/dev option in recent Next.js
   allowedDevOrigins: ["172.17.174.194", "*.ngrok-free.app"],
   experimental: {
     serverActions: {
