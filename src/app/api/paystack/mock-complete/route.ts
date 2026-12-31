@@ -39,10 +39,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  await prisma.purchase.update({
-    where: { id: purchase.id },
-    data: { status: "PAID", paidAt: new Date() },
-  });
+  if (purchase.status === "PENDING") {
+    await prisma.purchase.update({
+      where: { id: purchase.id },
+      data: { status: "PAID", paidAt: new Date() },
+    });
+  }
 
   const updated = await fulfillPurchase(purchase.id);
   return NextResponse.json({
@@ -50,6 +52,8 @@ export async function POST(req: Request) {
       id: updated.id,
       status: updated.status,
       stsPin: updated.stsPin,
+      vendType: updated.vendType,
+      kwhAmount: updated.kwhAmount,
       errorMessage: updated.errorMessage,
     },
   });

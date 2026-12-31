@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { Nav } from "@/components/Nav";
 import { Badge } from "@/components/Badge";
 import { BuyForm } from "@/components/BuyForm";
+import { TuyaMeterCard } from "@/components/TuyaMeterCard";
 import { RentPayButton } from "@/components/RentPayButton";
 import { FREQUENCY_LABELS, daysLeft, effectiveEnd, fmtDay, lagosToday, leaseState } from "@/lib/leases";
 import { prisma } from "@/lib/prisma";
@@ -10,6 +11,7 @@ import { RENT_REFERENCE_PREFIX, chargeStatus, syncRentCharges } from "@/lib/rent
 import { getSession, loginPath } from "@/lib/session";
 import { confirmPayment } from "@/lib/payments";
 import { tenantMetersWhere } from "@/lib/tenancy";
+import { refreshMeterStatus } from "@/lib/tuya-credit";
 
 const ngn = (n: number) => `₦${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 
@@ -52,7 +54,15 @@ export default async function DashboardPage({
     // Only meters on units the tenant holds an active lease on can be topped up.
     prisma.meter.findMany({
       where: tenantMetersWhere(session.user.id, today),
-      include: { company: { select: { name: true } }, unit: { select: { name: true } } },
+      select: {
+        id: true,
+        meterNumber: true,
+        label: true,
+        vendType: true,
+        tuyaDeviceId: true,
+        company: { select: { name: true } },
+        unit: { select: { name: true } },
+      },
       orderBy: { createdAt: "asc" },
     }),
     prisma.lease.findMany({
@@ -69,6 +79,32 @@ export default async function DashboardPage({
     }),
     getSettings(),
   ]);
+
+  await Promise.all(
+    meters
+      .filter((m) => m.vendType === "TUYA" && m.tuyaDeviceId)
+      .map((m) => refreshMeterStatus(m.id).catch(() => null))
+  );
+  const tuyaMeters = meters.filter((m) => m.vendType === "TUYA");
+  const tuyaFresh =
+    tuyaMeters.length === 0
+      ? []
+      : await prisma.meter.findMany({
+          where: { id: { in: tuyaMeters.map((m) => m.id) } },
+          select: {
+            id: true,
+            meterNumber: true,
+            label: true,
+            lastBalanceKwh: true,
+            lastTotalKwh: true,
+            lastVoltageV: true,
+            lastCurrentA: true,
+            lastPowerW: true,
+            lastRelayOn: true,
+            lastOnline: true,
+            lastStatusAt: true,
+          },
+        });
 
   const homes = leases
     .map((l) => ({ l, state: leaseState({ ...l, hasRenewal: !!l.renewal }, today) }))
@@ -183,12 +219,36 @@ export default async function DashboardPage({
           </section>
         )}
 
+        {tuyaFresh.length > 0 && (
+          <section className="grid gap-4 sm:grid-cols-2">
+            {tuyaFresh.map((m) => (
+              <TuyaMeterCard
+                key={m.id}
+                meter={{
+                  id: m.id,
+                  meterNumber: m.meterNumber,
+                  label: m.label,
+                  lastBalanceKwh: m.lastBalanceKwh,
+                  lastTotalKwh: m.lastTotalKwh,
+                  lastVoltageV: m.lastVoltageV,
+                  lastCurrentA: m.lastCurrentA,
+                  lastPowerW: m.lastPowerW,
+                  lastRelayOn: m.lastRelayOn,
+                  lastOnline: m.lastOnline,
+                  lastStatusAt: m.lastStatusAt,
+                }}
+              />
+            ))}
+          </section>
+        )}
+
         <BuyForm
           meters={meters.map((m) => ({
             id: m.id,
             meterNumber: m.meterNumber,
             label: m.label || m.unit?.name || null,
             company: m.company,
+            vendType: m.vendType,
           }))}
         />
 
@@ -203,7 +263,7 @@ export default async function DashboardPage({
                   <th className="px-3 py-2">kWh</th>
                   <th className="px-3 py-2">NGN</th>
                   <th className="px-3 py-2">Status</th>
-                  <th className="px-3 py-2">STS PIN</th>
+                  <th className="px-3 py-2">PIN / credit</th>
                 </tr>
               </thead>
               <tbody>
@@ -236,7 +296,12 @@ export default async function DashboardPage({
                       </span>
                     </td>
                     <td className="px-3 py-2 font-mono font-semibold tracking-wide">
-                      {p.stsPin || (p.errorMessage ? `— (${p.errorMessage.slice(0, 40)})` : "—")}
+                      {p.stsPin ||
+                        (p.vendType === "TUYA" && p.status === "VENDED"
+                          ? `Credited ${p.kwhAmount} kWh`
+                          : p.errorMessage
+                            ? `— (${p.errorMessage.slice(0, 40)})`
+                            : "—")}
                     </td>
                   </tr>
                 ))}

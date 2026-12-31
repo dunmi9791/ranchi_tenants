@@ -8,6 +8,7 @@ type Meter = {
   meterNumber: string;
   label: string | null;
   company: { name: string };
+  vendType?: "STRONPOWER" | "TUYA";
 };
 
 type Quote = {
@@ -97,10 +98,13 @@ export function BuyForm({ meters }: { meters: Meter[] }) {
         setError(done.error || "Mock payment failed");
         return;
       }
+      const selected = meters.find((m) => m.id === meterId);
       setMessage(
         done.purchase?.stsPin
           ? `Payment simulated. STS PIN: ${done.purchase.stsPin}`
-          : `Payment simulated. Status: ${done.purchase?.status}. ${done.purchase?.errorMessage || ""}`
+          : selected?.vendType === "TUYA" && done.purchase?.status === "VENDED"
+            ? `Payment simulated. ${quote?.kwh ?? ""} kWh credited to the meter.`
+            : `Payment simulated. Status: ${done.purchase?.status}. ${done.purchase?.errorMessage || ""}`
       );
       router.refresh();
       return;

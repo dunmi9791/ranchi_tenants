@@ -1,8 +1,9 @@
 # Ranchi Tenants
 
 Rental management with prepaid electricity. Admins manage **properties → units → leases** and track
-**rent**; tenants pay rent and buy **kWh** with **Paystack**, and on a verified payment the server vends a
-**StronPower STS PIN** for meters on units they currently lease.
+**rent**; tenants pay rent and buy **kWh** with **Paystack**. On a verified payment the server either
+vends a **StronPower STS PIN** (default) or **credits a Tuya prepaid breaker** (`charge_energy`) for
+meters on units they currently lease.
 
 ## Rentals
 
@@ -28,6 +29,7 @@ Rental management with prepaid electricity. Admins manage **properties → units
 - iron-session + bcrypt credentials auth
 - Paystack initialize + webhook (HMAC signature)
 - StronPower server-only client (`lib/stronpower.ts`)
+- Tuya Cloud client (`lib/tuya.ts`) for prepaid meter-breakers
 
 ## Hard rules
 
@@ -133,7 +135,7 @@ Seed: property *Demo Court*, unit *Flat A1* with meter `04161234567`, leased to 
 | `npm run dev`     | Next.js dev server         |
 | `npm run build`   | Production build           |
 | `npm start`       | Run production server      |
-| `npm test`        | Vitest (StronPower parsers)|
+| `npm test`        | Vitest (StronPower + Tuya) |
 | `npm run db:push` | `prisma db push`           |
 | `npm run db:seed` | Seed admin/tenant/company  |
 | `npm run lint`    | ESLint                     |
@@ -166,6 +168,53 @@ Each **Company** row stores its own `stronBaseUrl` + credentials.
   grossed up so that after Paystack's charge on the total you still receive the full electricity amount.
 - Before the final vend, StronPower's preview must be for exactly the kWh paid for; otherwise the
   purchase is marked FAILED instead of vending.
+
+## Tuya prepaid meters
+
+Ranchi Estate is adding Tuya Wi-Fi meter-breakers (product `z3jngbyubvwgfrcv`, category `dlq`) that
+run in **native prepaid** mode. A recharge **adds** to `balance_energy`; the meter counts down as
+energy is used and cuts its own relay at zero. StronPower meters are unchanged and remain the default.
+
+### Setup
+
+1. In `.env` (see `.env.example`) set:
+   - `TUYA_ACCESS_ID` / `TUYA_ACCESS_SECRET` — Cloud project credentials (never commit values)
+   - `TUYA_BASE_URL` — `https://openapi.tuyaeu.com` (Central Europe)
+   - `TUYA_APP_UID` — linked Smart Life / Tuya app user id (for **Sync meters**)
+   - `TUYA_DRY_RUN=true` until a live recharge is approved (`false` sends `charge_energy`)
+2. Apply migrations: `npx prisma migrate deploy`
+3. On **/admin/meters**, either **Sync meters** (imports Device IDs from
+   `GET /v1.0/users/{TUYA_APP_UID}/devices`) or add a meter by hand: vend type **Tuya**, Device ID,
+   then place it in a unit. Sync does **not** assign units or tenants from device names.
+
+### Vending flow
+
+1. Tenant pays with Paystack (same tariff as StronPower: company ₦/kWh).
+2. After server-side Paystack verification, the app computes kWh and writes
+   `charge_energy` = `round(kWh × 100)`.
+3. One `TuyaCredit` row per Paystack reference (`pending` / `credited` / `failed`) stores the
+   command response and `balance_energy` before and after. A second webhook or retry does not
+   recharge again.
+4. If the meter is offline or the command fails, the purchase stays **paid but not credited**.
+   An admin can **Retry credit** on **/admin/purchases**. If a previous attempt may already have
+   landed, the admin must confirm the meter balance first.
+5. Tenants and admins see balance, total kWh, voltage/current/power, relay, online state and last
+   update. Balance below **5 kWh** is flagged. Admins can refresh status or send a manual credit.
+
+Dangerous meter functions (`clear_energy` and any energy reset) are not exposed.
+
+First live test: a small recharge on device `bf1aaa54310409ca0bnyik` only after the owner approves.
+
+### Sites / building LANs (schema for a later local driver)
+
+Meters sit in two buildings (**Grateful** and **Scent of water**), each on its own LAN. **/admin/sites**
+stores the site name, LAN subnet (IPv4 CIDR), NetBird routing-peer name or IP, notes, and a default
+driver (`cloud` | `local`, default `cloud`). Two sites cannot have overlapping subnets.
+
+Each Tuya meter can record `site`, `localIp`, local protocol version (`3.3` / `3.4` / `3.5`), and a
+`local_key`. The key is encrypted at rest (`METER_KEY_SECRET` or `SESSION_SECRET`) and is never
+returned to tenant APIs or written to logs. A meter driver of `local` is stored for later; the LAN
+driver is not implemented yet, so leave driver on **cloud**.
 
 ## Failed / stuck purchases
 
@@ -207,10 +256,12 @@ Configure webhook URL in Paystack dashboard: `{APP_URL}/api/paystack/webhook`.
 ## Project layout
 
 ```
-prisma/schema.prisma   User, Company, Property, Unit, Lease, RentCharge, RentPayment, Meter, Purchase, Settings, NotificationLog
+prisma/schema.prisma   User, Company, Property, Unit, Lease, RentCharge, RentPayment, Site, Meter, Purchase, TuyaCredit, Settings, NotificationLog
 prisma/seed.ts
 src/lib/stronpower.ts  Cookie jar + login + vend + parsers
-src/lib/vend.ts        Post-payment STS fulfillment
+src/lib/tuya.ts        Tuya Cloud signing, token cache, status, charge_energy
+src/lib/tuya-credit.ts Idempotent Tuya recharge after Paystack
+src/lib/vend.ts        Post-payment STS or Tuya fulfillment
 src/lib/leases.ts      Lease dates, states, occupancy (pure)
 src/lib/rent.ts        Rent schedule, charge sync, rent payment confirmation
 src/lib/tenancy.ts     Which meters a tenant may top up
@@ -225,5 +276,6 @@ src/app/...            UI + API routes
 - Set a strong `SESSION_SECRET` (≥32 chars)
 - Set real `PAYSTACK_SECRET_KEY` and `PAYSTACK_DRY_RUN=false`
 - Set `STRON_DRY_RUN=false` only when live StronPower credentials are configured per company
+- Set `TUYA_DRY_RUN=false` only after Tuya credentials are configured and a live recharge is approved
 - Copy `./backups` off the server (another machine or cloud storage); a backup on the same disk
   doesn't survive losing that disk

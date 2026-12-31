@@ -91,7 +91,8 @@ export default async function AdminPurchasesPage({
       where: purchaseWhere(f),
       orderBy: { createdAt: "desc" },
       include: {
-        meter: { select: { meterNumber: true } },
+        meter: { select: { meterNumber: true, vendType: true } },
+        tuyaCredit: { select: { status: true, attemptedAt: true, balanceBefore: true, balanceAfter: true } },
         user: { select: { id: true, name: true, email: true } },
         company: { select: { id: true, name: true } },
       },
@@ -345,7 +346,7 @@ export default async function AdminPurchasesPage({
                 <th className="px-3 py-2">kWh</th>
                 <th className="px-3 py-2">Paid</th>
                 <th className="px-3 py-2">Status</th>
-                <th className="px-3 py-2">PIN / error</th>
+                <th className="px-3 py-2">PIN / credit / error</th>
                 <th className="px-3 py-2">Action</th>
               </tr>
             </thead>
@@ -402,6 +403,13 @@ export default async function AdminPurchasesPage({
                       <span className="font-mono font-semibold">
                         {p.stsPin}
                       </span>
+                    ) : p.vendType === "TUYA" && p.status === "VENDED" ? (
+                      <span className="text-xs text-emerald-800">
+                        Credited {p.kwhAmount} kWh
+                        {p.tuyaCredit?.balanceAfter != null
+                          ? ` · balance ${p.tuyaCredit.balanceAfter.toFixed(2)} kWh`
+                          : ""}
+                      </span>
                     ) : (
                       <span className="break-words text-xs text-slate-600">
                         {p.errorMessage?.slice(0, 160)}
@@ -413,7 +421,8 @@ export default async function AdminPurchasesPage({
                       id={p.id}
                       status={p.status}
                       paid={p.paidAt != null}
-                      storeAttempted={p.storeAttemptedAt != null}
+                      storeAttempted={p.storeAttemptedAt != null || p.tuyaCredit?.attemptedAt != null}
+                      vendType={p.vendType}
                     />
                   </td>
                 </tr>

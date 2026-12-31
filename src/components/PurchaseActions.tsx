@@ -8,9 +8,10 @@ type Props = {
   status: "PENDING" | "PAID" | "VENDED" | "FAILED";
   paid: boolean;
   storeAttempted: boolean;
+  vendType?: "STRONPOWER" | "TUYA";
 };
 
-export function PurchaseActions({ id, status, paid, storeAttempted }: Props) {
+export function PurchaseActions({ id, status, paid, storeAttempted, vendType }: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -57,7 +58,11 @@ export function PurchaseActions({ id, status, paid, storeAttempted }: Props) {
         {needsConfirm && (
           <label className="flex items-start gap-1 text-xs text-amber-800">
             <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
-            <span>I checked StronPower&apos;s vending records: no token was issued for this purchase.</span>
+            <span>
+              {vendType === "TUYA"
+                ? "I checked the meter balance: this payment has not already been credited."
+                : "I checked StronPower's vending records: no token was issued for this purchase."}
+            </span>
           </label>
         )}
         <button
@@ -65,7 +70,7 @@ export function PurchaseActions({ id, status, paid, storeAttempted }: Props) {
           disabled={busy || (needsConfirm && !checked)}
           className="rounded-md bg-emerald-600 px-2 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
         >
-          {busy ? "Vending…" : "Retry vend"}
+          {busy ? "Vending…" : vendType === "TUYA" ? "Retry credit" : "Retry vend"}
         </button>
         {msg && <p className="text-xs text-slate-600">{msg}</p>}
       </div>

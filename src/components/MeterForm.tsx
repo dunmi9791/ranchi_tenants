@@ -9,18 +9,28 @@ export type MeterRow = {
   label: string | null;
   companyId: string;
   unitId: string | null;
+  vendType: "STRONPOWER" | "TUYA";
+  tuyaDeviceId: string | null;
+  siteId?: string | null;
+  localIp?: string | null;
+  localProtocolVersion?: string | null;
+  driver?: "CLOUD" | "LOCAL" | null;
+  hasLocalKey?: boolean;
 };
 
 export type UnitChoice = { id: string; label: string; companyId: string };
+export type SiteChoice = { id: string; name: string };
 
 export function MeterForm({
   companies,
   units,
+  sites = [],
   editingMeter,
   onCancel,
 }: {
   companies: { id: string; name: string }[];
   units: UnitChoice[];
+  sites?: SiteChoice[];
   editingMeter?: MeterRow | null;
   onCancel?: () => void;
 }) {
@@ -28,12 +38,17 @@ export function MeterForm({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // Form state
   const [meterNumber, setMeterNumber] = useState("");
   const [label, setLabel] = useState("");
   const [companyId, setCompanyId] = useState("");
   const [unitId, setUnitId] = useState("");
-  // A meter can only go in a unit of a property under its own company.
+  const [vendType, setVendType] = useState<"STRONPOWER" | "TUYA">("STRONPOWER");
+  const [tuyaDeviceId, setTuyaDeviceId] = useState("");
+  const [siteId, setSiteId] = useState("");
+  const [localIp, setLocalIp] = useState("");
+  const [localProtocolVersion, setLocalProtocolVersion] = useState("");
+  const [driver, setDriver] = useState("");
+  const [localKey, setLocalKey] = useState("");
   const unitChoices = units.filter((u) => u.companyId === companyId);
 
   useEffect(() => {
@@ -42,11 +57,25 @@ export function MeterForm({
       setLabel(editingMeter.label || "");
       setCompanyId(editingMeter.companyId);
       setUnitId(editingMeter.unitId || "");
+      setVendType(editingMeter.vendType);
+      setTuyaDeviceId(editingMeter.tuyaDeviceId || "");
+      setSiteId(editingMeter.siteId || "");
+      setLocalIp(editingMeter.localIp || "");
+      setLocalProtocolVersion(editingMeter.localProtocolVersion || "");
+      setDriver(editingMeter.driver || "");
+      setLocalKey("");
     } else {
       setMeterNumber("");
       setLabel("");
       setCompanyId(companies[0]?.id || "");
       setUnitId("");
+      setVendType("STRONPOWER");
+      setTuyaDeviceId("");
+      setSiteId("");
+      setLocalIp("");
+      setLocalProtocolVersion("");
+      setDriver("");
+      setLocalKey("");
     }
   }, [editingMeter, companies]);
 
@@ -54,7 +83,7 @@ export function MeterForm({
     e.preventDefault();
     setLoading(true);
     setError(null);
-    
+
     const method = editingMeter ? "PATCH" : "POST";
     const body = {
       id: editingMeter?.id,
@@ -62,6 +91,13 @@ export function MeterForm({
       label: label || undefined,
       companyId,
       unitId: unitChoices.some((u) => u.id === unitId) ? unitId : "",
+      vendType,
+      tuyaDeviceId: vendType === "TUYA" ? tuyaDeviceId : "",
+      siteId,
+      localIp,
+      localProtocolVersion,
+      driver,
+      localKey: localKey || undefined,
     };
 
     const res = await fetch("/api/admin/meters", {
@@ -75,13 +111,15 @@ export function MeterForm({
       setError(data.error || "Failed");
       return;
     }
-    
+
     if (!editingMeter) {
       setMeterNumber("");
       setLabel("");
       setUnitId("");
+      setTuyaDeviceId("");
+      setLocalKey("");
     }
-    
+
     if (onCancel) onCancel();
     router.refresh();
   }
@@ -140,6 +178,89 @@ export function MeterForm({
           ))}
         </select>
       </label>
+      <label className="block text-sm">
+        <span className="font-medium">Vend type</span>
+        <select
+          name="vendType"
+          value={vendType}
+          onChange={(e) => setVendType(e.target.value as "STRONPOWER" | "TUYA")}
+          className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
+        >
+          <option value="STRONPOWER">StronPower (STS PIN)</option>
+          <option value="TUYA">Tuya prepaid breaker</option>
+        </select>
+      </label>
+      {vendType === "TUYA" && (
+        <label className="block text-sm">
+          <span className="font-medium">Tuya Device ID</span>
+          <input
+            name="tuyaDeviceId"
+            value={tuyaDeviceId}
+            onChange={(e) => setTuyaDeviceId(e.target.value)}
+            required
+            className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono"
+          />
+        </label>
+      )}
+      {vendType === "TUYA" && (
+        <>
+          <label className="block text-sm">
+            <span className="font-medium">Site / building LAN</span>
+            <select
+              value={siteId}
+              onChange={(e) => setSiteId(e.target.value)}
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
+            >
+              <option value="">Not assigned</option>
+              {sites.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm">
+            <span className="font-medium">Driver</span>
+            <select
+              value={driver}
+              onChange={(e) => setDriver(e.target.value)}
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
+            >
+              <option value="">Inherit from site (default cloud)</option>
+              <option value="CLOUD">Cloud</option>
+              <option value="LOCAL">Local LAN (later)</option>
+            </select>
+          </label>
+          <label className="block text-sm">
+            <span className="font-medium">Local IP</span>
+            <input
+              value={localIp}
+              onChange={(e) => setLocalIp(e.target.value)}
+              placeholder="10.10.1.20"
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="font-medium">Local protocol version</span>
+            <input
+              value={localProtocolVersion}
+              onChange={(e) => setLocalProtocolVersion(e.target.value)}
+              placeholder="3.4"
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono"
+            />
+          </label>
+          <label className="block text-sm sm:col-span-2">
+            <span className="font-medium">Local key {editingMeter?.hasLocalKey ? "(saved — leave blank to keep)" : ""}</span>
+            <input
+              type="password"
+              value={localKey}
+              onChange={(e) => setLocalKey(e.target.value)}
+              autoComplete="new-password"
+              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono"
+            />
+          </label>
+        </>
+      )}
       {error && <p className="sm:col-span-2 text-sm text-red-600">{error}</p>}
       <div className="sm:col-span-2 flex gap-2">
         <button

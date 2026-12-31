@@ -9,6 +9,8 @@ export type PurchaseInfo = {
   totalPaid: number;
   reference: string;
   stsPin?: string | null;
+  /** tuya = units credited on the meter; otherwise an STS token */
+  vendKind?: "sts" | "tuya";
   errorMessage?: string | null;
   /** Link to the app, if APP_URL is set */
   appUrl?: string | null;
@@ -44,7 +46,26 @@ function text(lines: (string | [string, string])[]): string {
   return lines.map((l) => (typeof l === "string" ? l : `${l[0]}: ${l[1]}`)).join("\n");
 }
 
+export function tuyaCreditSuccessMessage(p: PurchaseInfo): Rendered {
+  const lines: (string | [string, string])[] = [
+    `Hello ${p.tenantName},`,
+    `Your electricity payment has been credited to your meter.`,
+    ["Meter", p.meterNumber],
+    ["Units", `${p.kwhAmount} kWh`],
+    ["Amount paid", ngn(p.totalPaid)],
+    ["Reference", p.reference],
+    `Thank you, ${p.brand}`,
+  ];
+  return {
+    subject: `Your electricity credit for meter ${p.meterNumber}`,
+    text: text(lines),
+    html: html(lines),
+    sms: `${p.brand}: ${p.kwhAmount} kWh credited to meter ${p.meterNumber}. Ref ${p.reference}`,
+  };
+}
+
 export function vendSuccessMessage(p: PurchaseInfo): Rendered {
+  if (p.vendKind === "tuya") return tuyaCreditSuccessMessage(p);
   const pin = formatPin(p.stsPin ?? "");
   const lines: (string | [string, string])[] = [
     `Hello ${p.tenantName},`,
@@ -67,7 +88,9 @@ export function vendSuccessMessage(p: PurchaseInfo): Rendered {
 export function vendFailedTenantMessage(p: PurchaseInfo): Rendered {
   const lines: (string | [string, string])[] = [
     `Hello ${p.tenantName},`,
-    `We received your payment, but your electricity token could not be generated yet. Our team has been notified and will resolve it; you don't need to pay again.`,
+    p.vendKind === "tuya"
+      ? `We received your payment, but the units could not be credited to your meter yet. Our team has been notified and will resolve it; you don't need to pay again.`
+      : `We received your payment, but your electricity token could not be generated yet. Our team has been notified and will resolve it; you don't need to pay again.`,
     ["Meter", p.meterNumber],
     ["Units", `${p.kwhAmount} kWh`],
     ["Amount paid", ngn(p.totalPaid)],
