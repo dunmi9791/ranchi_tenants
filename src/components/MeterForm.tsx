@@ -28,7 +28,7 @@ export function MeterForm({
   editingMeter,
   onCancel,
 }: {
-  companies: { id: string; name: string }[];
+  companies: { id: string; name: string; vendType?: "STRONPOWER" | "TUYA" }[];
   units: UnitChoice[];
   sites?: SiteChoice[];
   editingMeter?: MeterRow | null;
@@ -50,6 +50,8 @@ export function MeterForm({
   const [driver, setDriver] = useState("");
   const [localKey, setLocalKey] = useState("");
   const unitChoices = units.filter((u) => u.companyId === companyId);
+  const selectedCompany = companies.find((c) => c.id === companyId);
+  const tuyaOnlyCompany = selectedCompany?.vendType === "TUYA";
 
   useEffect(() => {
     if (editingMeter) {
@@ -69,7 +71,7 @@ export function MeterForm({
       setLabel("");
       setCompanyId(companies[0]?.id || "");
       setUnitId("");
-      setVendType("STRONPOWER");
+      setVendType(companies[0]?.vendType === "TUYA" ? "TUYA" : "STRONPOWER");
       setTuyaDeviceId("");
       setSiteId("");
       setLocalIp("");
@@ -91,8 +93,8 @@ export function MeterForm({
       label: label || undefined,
       companyId,
       unitId: unitChoices.some((u) => u.id === unitId) ? unitId : "",
-      vendType,
-      tuyaDeviceId: vendType === "TUYA" ? tuyaDeviceId : "",
+      vendType: tuyaOnlyCompany ? "TUYA" : vendType,
+      tuyaDeviceId: (tuyaOnlyCompany || vendType === "TUYA") ? tuyaDeviceId : "",
       siteId,
       localIp,
       localProtocolVersion,
@@ -151,7 +153,11 @@ export function MeterForm({
         <select
           name="companyId"
           value={companyId}
-          onChange={(e) => setCompanyId(e.target.value)}
+          onChange={(e) => {
+            const next = e.target.value;
+            setCompanyId(next);
+            if (companies.find((c) => c.id === next)?.vendType === "TUYA") setVendType("TUYA");
+          }}
           required
           className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
         >
@@ -182,15 +188,16 @@ export function MeterForm({
         <span className="font-medium">Vend type</span>
         <select
           name="vendType"
-          value={vendType}
+          value={tuyaOnlyCompany ? "TUYA" : vendType}
           onChange={(e) => setVendType(e.target.value as "STRONPOWER" | "TUYA")}
+          disabled={tuyaOnlyCompany}
           className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2"
         >
-          <option value="STRONPOWER">StronPower (STS PIN)</option>
+          {!tuyaOnlyCompany && <option value="STRONPOWER">StronPower (STS PIN)</option>}
           <option value="TUYA">Tuya prepaid breaker</option>
         </select>
       </label>
-      {vendType === "TUYA" && (
+      {(tuyaOnlyCompany || vendType === "TUYA") && (
         <label className="block text-sm">
           <span className="font-medium">Tuya Device ID</span>
           <input
@@ -202,7 +209,7 @@ export function MeterForm({
           />
         </label>
       )}
-      {vendType === "TUYA" && (
+      {(tuyaOnlyCompany || vendType === "TUYA") && (
         <>
           <label className="block text-sm">
             <span className="font-medium">Site / building LAN</span>

@@ -27,7 +27,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Meter not found or your lease on it is not active" }, { status: 404 });
     }
 
-    // Always price from StronPower at the moment of purchase, never from the client.
+    // Price from the company's local ₦/kWh at purchase time, never from the client.
     const [tariff, settings] = await Promise.all([
       getTariff(meter.company),
       getSettings(),

@@ -46,7 +46,7 @@ export default async function Page({
     }),
     prisma.company.findMany({
       orderBy: { name: "asc" },
-      select: { id: true, name: true },
+      select: { id: true, name: true, vendType: true },
     }),
     prisma.unit.findMany({
       orderBy: [{ property: { name: "asc" } }, { name: "asc" }],
