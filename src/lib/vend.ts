@@ -3,6 +3,7 @@ import { prisma } from "./prisma";
 import { notifyPurchaseOutcome } from "./notify";
 import { vendStsPin } from "./stronpower";
 import { fulfillTuyaPurchase, retryTuyaCredit } from "./tuya-credit";
+import { stronCredsFromCompany } from "./company";
 
 /**
  * After Paystack confirms payment: vend STS (StronPower) or credit a Tuya meter.
@@ -46,14 +47,8 @@ export async function fulfillPurchase(purchaseId: string) {
 }
 
 async function vendAndRecord(purchase: Purchase & { company: Company; meter: Meter }) {
-  const creds = {
-    stronBaseUrl: purchase.company.stronBaseUrl,
-    stronCompanyName: purchase.company.stronCompanyName,
-    stronUsername: purchase.company.stronUsername,
-    stronPassword: purchase.company.stronPassword,
-  };
-
   try {
+    const creds = stronCredsFromCompany(purchase.company);
     const result = await vendStsPin(
       creds,
       { meterNumber: purchase.meter.meterNumber, kwhAmount: purchase.kwhAmount },

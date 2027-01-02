@@ -7,7 +7,7 @@ meters on units they currently lease.
 
 ## Rentals
 
-- **Property** (building / estate) belongs to a **company**, whose StronPower account vends its meters.
+- **Property** (building / estate) belongs to a **company**. A StronPower company vends STS PINs; a Tuya-only company credits prepaid breakers and needs no StronPower login.
   A **unit** (flat, shop) belongs to a property; each **meter** is placed in a unit of the same company.
 - **Lease** = tenant + unit + start/end date (blank end = rolling) + rent per period (monthly, quarterly,
   6-monthly, yearly). A tenant can hold several. Occupancy is derived, never stored: a unit is
@@ -154,7 +154,8 @@ This mirrors the sidebar **Unit** dialog of StronPower's web UI (the grid's "Ven
 sends `amount=NaN` on accounts without a VAT rate). All steps run in one session because
 StronPower expires idle sessions quickly.
 
-Each **Company** row stores its own `stronBaseUrl` + credentials.
+Each **Company** row has a `vendType` (`STRONPOWER` default, or `TUYA`) and a local `nairaPerKwh` price.
+StronPower companies store `stronBaseUrl` + credentials. Tuya-only companies leave those fields empty.
 
 ## Pricing & service fee
 
@@ -183,9 +184,12 @@ energy is used and cuts its own relay at zero. StronPower meters are unchanged a
    - `TUYA_APP_UID` — linked Smart Life / Tuya app user id (for **Sync meters**)
    - `TUYA_DRY_RUN=true` until a live recharge is approved (`false` sends `charge_energy`)
 2. Apply migrations: `npx prisma migrate deploy`
-3. On **/admin/meters**, either **Sync meters** (imports Device IDs from
+3. On **/admin/companies**, create a **Tuya only** company with a ₦/kWh price and no StronPower
+   credentials. Attach properties, units and meters to that company.
+4. On **/admin/meters**, either **Sync meters** (imports Device IDs from
    `GET /v1.0/users/{TUYA_APP_UID}/devices`) or add a meter by hand: vend type **Tuya**, Device ID,
-   then place it in a unit. Sync does **not** assign units or tenants from device names.
+   then place it in a unit. Sync does **not** assign units or tenants from device names. A Tuya-only
+   company cannot have StronPower meters.
 
 ### Vending flow
 

@@ -32,7 +32,7 @@ export default function MetersClient({
   q,
 }: {
   meters: AdminMeter[];
-  companies: { id: string; name: string }[];
+  companies: { id: string; name: string; vendType: "STRONPOWER" | "TUYA" }[];
   units: UnitChoice[];
   sites: SiteChoice[];
   user: SessionUser;

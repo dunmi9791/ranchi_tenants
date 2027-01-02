@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { isIpv4 } from "@/lib/cidr";
 import { encryptLocalKey, omitMeterSecrets } from "@/lib/local-key";
+import { companyMeterVendError, defaultMeterVendType } from "@/lib/company";
 
 async function assertAdmin() {
   const session = await getSession();
@@ -18,7 +19,7 @@ export async function GET() {
   const meters = await prisma.meter.findMany({
     orderBy: { createdAt: "desc" },
     include: {
-      company: { select: { id: true, name: true } },
+      company: { select: { id: true, name: true, vendType: true } },
       unit: { select: { id: true, name: true, property: { select: { id: true, name: true } } } },
       site: { select: { id: true, name: true, driver: true } },
     },
@@ -42,8 +43,12 @@ const schema = z.object({
   localKey: z.string().optional(),
 });
 
-function tuyaFields(vendType: "STRONPOWER" | "TUYA" | undefined, tuyaDeviceId: string | undefined) {
-  const type = vendType ?? "STRONPOWER";
+function tuyaFields(
+  vendType: "STRONPOWER" | "TUYA" | undefined,
+  tuyaDeviceId: string | undefined,
+  fallback: "STRONPOWER" | "TUYA" = "STRONPOWER"
+) {
+  const type = vendType ?? fallback;
   const deviceId = tuyaDeviceId?.trim() || null;
   if (type === "TUYA" && !deviceId) return { error: "Tuya meters need a Device ID" };
   if (deviceId && !/^[a-zA-Z0-9]+$/.test(deviceId)) return { error: "Tuya Device ID looks invalid" };
@@ -111,11 +116,17 @@ export async function PATCH(req: Request) {
       if (error) return NextResponse.json({ error }, { status: 400 });
     }
 
+    const company = await prisma.company.findUnique({ where: { id: companyId } });
+    if (!company) return NextResponse.json({ error: "Company not found" }, { status: 404 });
+
     const tuya = tuyaFields(
       body.vendType ?? existing.vendType,
-      body.tuyaDeviceId === undefined ? existing.tuyaDeviceId ?? "" : body.tuyaDeviceId
+      body.tuyaDeviceId === undefined ? existing.tuyaDeviceId ?? "" : body.tuyaDeviceId,
+      defaultMeterVendType(company)
     );
     if ("error" in tuya) return NextResponse.json({ error: tuya.error }, { status: 400 });
+    const vendError = companyMeterVendError(company, tuya.vendType);
+    if (vendError) return NextResponse.json({ error: vendError }, { status: 400 });
 
     const lan = lanFields(body);
     if ("error" in lan) return NextResponse.json({ error: lan.error }, { status: 400 });
@@ -158,8 +169,13 @@ export async function POST(req: Request) {
       if (error) return NextResponse.json({ error }, { status: 400 });
     }
 
-    const tuya = tuyaFields(body.vendType, body.tuyaDeviceId);
+    const company = await prisma.company.findUnique({ where: { id: body.companyId } });
+    if (!company) return NextResponse.json({ error: "Company not found" }, { status: 404 });
+
+    const tuya = tuyaFields(body.vendType, body.tuyaDeviceId, defaultMeterVendType(company));
     if ("error" in tuya) return NextResponse.json({ error: tuya.error }, { status: 400 });
+    const vendError = companyMeterVendError(company, tuya.vendType);
+    if (vendError) return NextResponse.json({ error: vendError }, { status: 400 });
 
     const lan = lanFields(body);
     if ("error" in lan) return NextResponse.json({ error: lan.error }, { status: 400 });

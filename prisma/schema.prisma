@@ -95,15 +95,19 @@ model Applicant {
 }
 
 model Company {
-  id               String     @id @default(cuid())
+  id               String        @id @default(cuid())
   name             String
-  stronBaseUrl     String
-  stronCompanyName String
-  stronUsername    String
-  stronPassword    String
-  nairaPerKwh      Float      @default(100)
-  createdAt        DateTime   @default(now())
-  updatedAt        DateTime   @updatedAt
+  /// STRONPOWER (default) vends STS PINs; TUYA companies credit prepaid breakers and need no StronPower login
+  vendType         MeterVendType @default(STRONPOWER)
+  /// Required when vendType is STRONPOWER; unused for TUYA-only companies
+  stronBaseUrl     String?
+  stronCompanyName String?
+  stronUsername    String?
+  stronPassword    String?
+  /// Local NGN per kWh charged to tenants (used for both StronPower and Tuya companies)
+  nairaPerKwh      Float         @default(100)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
   users            User[]
   meters           Meter[]
   purchases        Purchase[]
